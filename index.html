@@ -107,7 +107,8 @@ h3{font-size:15px;font-weight:640}
 .finding .why{display:flex;align-items:center;gap:7px;line-height:1.4;flex-wrap:wrap;color:var(--mute);font-size:12px}
 .why strong{font-weight:610;font-size:13px;color:#484f61}
 .diff{display:flex;gap:6px 11px;align-items:center;flex-wrap:wrap;line-height:1.5;margin-top:6px;font-size:15px;font-weight:550}
-.diff span{overflow-wrap:anywhere}
+.diff span{overflow-wrap:anywhere;max-width:100%}
+.diff .reference{color:#5c6170;font:400 13px/1.5 system-ui,sans-serif}
 .diff .ico{color:#8991a3}
 .old{color:var(--warn);text-decoration:line-through;text-decoration-color:#cd916f;text-decoration-thickness:1px}
 .new{color:#137453}
@@ -247,7 +248,7 @@ const Proof = (() => {
     put('date',new RegExp('\\b(?:'+rxMonth+')\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?\\b','gi'),parseDay);
     put('date',/(?<![\d./-])\d{4}([./-])\d{1,2}\1\d{1,2}(?!\d)/g,parseDay);
     put('date',/(?<![\d/.-])\d{1,2}\/\d{1,2}(?![\d/.-])/g,parseDay);
-    put('time',/(?<!\d)(?<!\d:)(?:(?:凌晨|早上|上午|中午|下午|傍晚|晚上)\s*)?\d{1,2}(?::\d{2}|[点时](?:半|\d{1,2}分?)?)(?:[ \t]*(?:am|pm)\b)?(?![\d:])/gi,parseTime);
+    put('time',/(?<!\d)(?<!\d:)(?:(?:凌晨|早上|上午|中午|下午|傍晚|晚上)\s*)?\d{1,2}(?::\d{2}|[点时](?:半|\d{1,2}分?)?|(?=[ \t]*(?:am|pm)\b))(?:[ \t]*(?:am|pm)\b)?(?![\d:])/gi,parseTime);
     return found.sort((a,b)=>a.start-b.start);
   }
   function actual(key,val){
@@ -279,6 +280,28 @@ const Proof = (() => {
     }
     return ref;
   }
+  // One occurrence can still refer to something else. Only inspect the adjacent
+  // label in this clause. A match requires review and never changes the text.
+  function needsReview(text,part) {
+    const left=wide(text.slice(Math.max(0,part.start-60),part.start));
+    const right=wide(text.slice(part.end,part.end+52));
+    const before=left.split(/[\n\r,，;；。！？!?|]/).pop().trim().replace(/[ \t:→@_\-]+$/,'').trim();
+    const after=right.split(/[\n\r,，;；。！？!?|]/)[0].trim().replace(/^[:→@_\- \t]+/,'');
+    if(part.key==='url'){
+      if(/^[\u4e00-\u9fff]/.test(right))return 'partial';
+      return /导航|地图|交通|路线|直播回放|相册|隐私|无障碍|退票|客服|场地地址|网站主页|\b(?:map|directions|parking|location|replay|photos?|privacy|accessibility|refunds?|support|contact|homepage)\b/i.test(before)
+        || /^(?:地图|导航|交通|回放|相册|隐私|退票|\(?(?:map|directions|replay|parking|support)\b)/i.test(after) ? 'other':'';
+    }
+    if(part.key==='asset'){
+      return /播放器|客户端|浏览器|系统版本|软件|小程序|接口|应用|\b(?:app|client|player|browser|system|api|software)\b/i.test(before)?'other':'';
+    }
+    if(part.key==='time' && (/(?:北京时间|当地时间|东京时间|\b(?:UTC|GMT|PDT|PST|EDT|EST|CET|CEST|BST|CST|CDT|JST|PT|ET)\b)/i.test(before+' '+after)
+       || /^(?:Z\b|[+-]\d{2}:?\d{2}\b)/i.test(right.trim())))return 'zone';
+    const context=before+' '+after;
+    if(/截止|报名结束|报名时间|报名开放|预售|开票|早鸟|售罄|退票|退款|取消政策|候补|雨天备选|备用日期|原定|原计划|上次活动|原场次|\b(?:RSVP|deadline|early[ -]?bird|refunds?|previously|originally|rain date|registration|on sale|sign[ -]?up by|book by|sales? (?:opens?|ends?|closes?))\b/i.test(context))return 'other';
+    if(part.key==='time' && /入场|进场|开门|检票|签到|报到|散场|闭馆|清场|闭幕|结束|离场|彩排|暖场|中场|末班车|\b(?:doors?|admission|entry|check[ -]?in|rehearsal|warm[ -]?up|intermission|curfew|ends?|closing|last train)\b/i.test(context))return 'other';
+    return '';
+  }
   function compare(text,master) {
     const spans=scan(text),rows=[];
     for(const k of keys){
@@ -292,7 +315,7 @@ const Proof = (() => {
       for(const part of candidates) {
         if(eq(k,part.value,current))continue;
         const nearDay=k==='date'&&/(星期|周|礼拜)[一二三四五六日天]|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\b/i.test(text.slice(Math.max(0,part.start-13),part.end+13));
-        const status=!part.value?'invalid':candidates.length>1?'many':nearDay?'weekday':k==='url'&&(/[?#]/.test(part.raw)||/[\u4e00-\u9fff]/.test(master[k]))?'tracked':'diff';
+        const status=!part.value?'invalid':candidates.length>1?'many':nearDay?'weekday':k==='url'&&(/[?#]/.test(part.raw)||/[\u4e00-\u9fff]/.test(master[k]))?'tracked':needsReview(text,part)||'diff';
         rows.push({...part,status,target:replacement(k,part.raw,master[k]),can:status==='diff'});
       }
     }
@@ -345,7 +368,12 @@ const button=(act,text,ico='',cls='',opt='')=>`<button type="button" class="${cl
 const ib=(act,text,ico)=>button(act,'',ico,'icon',`aria-label="${text}" title="${text}"`);
 const fields=()=>({date:tr('活动日期','Event date'),time:tr('开始时间','Start time'),url:tr('报名链接','Event link'),asset:tr('素材版本','Asset version')});
 const labels=()=>({date:tr('日期','Date'),time:tr('时间','Time'),url:tr('链接','Link'),asset:tr('版本','Version')});
-const reason=()=>({missing:tr('未找到，可按渠道保留','Not found · may be intentional'), many:tr('有多个候选，请核对上下文','Multiple values · check context'),tracked:tr('含查询参数或锚点，请单独核对','Query or fragment · check first'),invalid:tr('格式异常，请核对原稿','Invalid value · check the draft'),weekday:tr('附近有星期，请手动核对','Weekday nearby · check both'),diff:tr('与定稿不同','Differs from brief')});
+const reason=()=>({missing:tr('未找到，可按渠道保留','Not found · may be intentional'), many:tr('有多个候选，请核对上下文','Multiple values · check context'),tracked:tr('含查询参数或锚点，请单独核对','Query or fragment · check first'),invalid:tr('格式异常，请核对原稿','Invalid value · check the draft'),weekday:tr('附近有星期，请手动核对','Weekday nearby · check both'),other:tr('可能另有用途，请看原文','May serve a different purpose'),zone:tr('包含时区，请核对当地时间','Time zone indicated · check local time'),partial:tr('链接边界不明确，请通读','Link boundary unclear · check text'),diff:tr('与定稿不同','Differs from brief')});
+function comparison(r){
+ const left='<span class="'+(r.can?'old':'')+'">'+(esc(r.raw)||tr('未提及','Missing'))+'</span>';
+ const right=r.can?icon('arrow')+'<span class="new">'+esc(r.target)+'</span>':'<span class="reference">'+tr('定稿 · ','Brief · ')+esc(r.target)+'</span>';
+ return '<div class="diff '+(r.key==='url'?'link':'')+'">'+left+right+'</div>';
+}
 const channel=(name,text)=>({name,text,base:text,kept:[]});
 function sample(){
   return {example:true,lang:en,title:tr('夜航放映会','Night Ferry Cinema'),master:{date:'2027-05-22',time:'19:30',url:'https://example.org/night/07',asset:'v3'},channels:en?[
@@ -460,7 +488,7 @@ function audit(todo,ready,kept,total) {
  ${total?button('next',tr('下一份待核对','Next draft'),'arrow','primary small'):button('export',tr('导出全部','Export all'),'download','outline small')}</div>`;
  html+=todo.map((r,i)=>`<div tabindex="-1" id="issue${i}" class="finding">
  <div class="fgrow"><div class="why"><strong>${labels()[r.key]}</strong><span>${reason()[r.status]}</span></div>
- <div class="diff ${r.key==='url'?'link':''}"><span class="${r.can?'old':''}">${esc(r.raw)||tr('未提及','Missing')}</span>${icon('arrow')}<span class="new">${esc(r.target)}</span></div></div>
+ ${comparison(r)}</div>
  <div class="buttons">${button('keep',tr('保留','Keep'),'','quiet','data-index="'+i+'"')}
  ${r.can?button('fix',tr('采用定稿','Use brief'),'check','fix small','data-index="'+i+'"'):button('edit',tr('手动编辑','Edit draft'),'edit','outline small','data-index="'+i+'"')}</div></div>`).join('');
  if(kept.length)html+=`<div id="kept" class="keptline flex wrap spread"><div class="lead">${tr('已保留','Kept')} · ${kept.map(k=>esc(labels()[k.key]+' '+(k.raw||tr('缺省','omitted')))).join(' / ')}</div>${button('recheck',tr('重新核对','Recheck'),'reset','quiet')}</div>`;
@@ -541,7 +569,7 @@ function report(){
    const record=reviews[i];
    list.push('','―'.repeat(32),'['+(i+1)+'] '+c.name,'',tr('当前文案','Current copy'),c.text,'',tr('原稿','Original'),c.base,'',tr('核对记录','Review'));
    if(!record.raw.length)list.push(tr('已启用的字段相符。','All enabled fields match.'));
-   for(const r of record.raw)list.push((r.keep?tr('已保留','Kept'):tr('待核对','Open'))+' / '+labels()[r.key]+' / '+(r.raw||tr('缺省','Missing'))+' → '+r.target+' / '+reason()[r.status]);
+   for(const r of record.raw)list.push((r.keep?tr('已保留','Kept'):tr('待核对','Open'))+' / '+labels()[r.key]+' / '+(r.raw||tr('缺省','Missing'))+(r.can?' → ':tr(' / 定稿 · ',' / Brief · '))+r.target+' / '+reason()[r.status]);
  });
  return list.join('\r\n');
 }
@@ -559,7 +587,7 @@ function exportDialog(){
 }
 function help(){
  show(tr('怎样核对一场活动','Check one event'),`<p><strong>${tr('1　确定唯一版本','1  Set one reference')}</strong></p><p class="lead">${tr('从示例试起，或点“新建核对”。填入已经确认的活动日期、时间、报名链接和素材版本。只填需要检查的项。','Try the sample or start a new check. Enter only the approved fields you want to check.')}</p>
- <p><strong>${tr('2　逐个渠道做决定','2  Review each channel')}</strong></p><p class="lead">${tr('点击橙色文字找到对应差异。采用定稿只替换标出的那一小段。多个时间、带参数的链接或缺项需要手动编辑，也可以明确保留。例如入场时间和放映时间就可能不同。','Click a highlight to review it. Use brief replaces only that value. Multiple times, tracked links or omissions need a decision. Doors and showtime may differ.')}</p>
+ <p><strong>${tr('2　逐个渠道做决定','2  Review each channel')}</strong></p><p class="lead">${tr('点击橙色文字找到对应差异。采用定稿只替换标出的那一小段。入场、截止、地图等字样提示内容可能另有用途。请核实后保留或手动编辑。多个候选、带参数的链接和缺项也会单独列出。','Click a highlight to review it. Use brief replaces only that value. Doors, deadlines and map links may serve other purposes. Keep or edit them manually. Multiple values, tracked links and omissions also need review.')}</p>
  <p><strong>${tr('3　导出再离开','3  Export before leaving')}</strong></p><p class="lead">${tr('可撤销最近 28 次操作。刷新或关闭将清空输入。TXT 含原稿、当前稿、保留项和待核对项。','Undo up to 28 actions. Refreshing or closing clears your work. TXT includes original and current text, kept and open items.')}</p>
  <p class="hint">${tr('适用格式如 5月22日、2027-05-22、5/22（月/日）、19:30、晚上7点半、https://example.org、v3。缺少年份只核对月日。规则只检查字面信息，不识别相对日期、时区、图片内容或所有上下文，不访问链接，不会发布。','Recognizes May 22, 2027-05-22, 5/22 (M/D), 19:30, 7:30 PM, https://example.org and v3. Dates without years compare month/day. Rules cannot verify context, relative dates, time zones, images or link availability. No publishing or network calls.')}</p>`,tr('知道了','Got it'),close,'',false);
 }
@@ -571,7 +599,7 @@ function batch(){
  const subset=review(current()).todo.filter(x=>x.can);
  if(!subset.length)return;
  const after=Proof.change(current().text,subset);
- show(tr('预览本渠道修改','Preview this channel'),`<p class="lead">${tr('将只替换 '+subset.length+' 处唯一匹配。含多项候选或链接参数的内容不会改动。','Updates '+subset.length+' unambiguous fields. Other values stay untouched.')}</p>
+ show(tr('预览本渠道修改','Preview this channel'),`<p class="lead">${tr('将只替换 '+subset.length+' 处，请逐项核对。需要手动确认的内容不会改动。','Updates '+subset.length+' proposed fields. Check each change before applying. Items marked for review stay untouched.')}</p>
  ${subset.map(r=>`<div class="field"><small>${fields()[r.key]}</small><div class="diff"><span class="old">${esc(r.raw)}</span>${icon('arrow')}<span class="new">${esc(r.target)}</span></div></div>`).join('')}
  <p class="hint">${tr('替换后的文案','After applying')}</p><div class="paper original">${esc(after)}</div>`,tr('确认修改','Apply changes'),()=>{close();apply(subset)});
 }
@@ -590,7 +618,7 @@ function highlight(i){
    const begin=Math.max(0,r.start-56),stop=r.end+62;
    const snippet=(begin?'…':'')+esc(c.text.slice(begin,r.start))+'<b class="pending">'+esc(r.raw)+'</b>'+esc(c.text.slice(r.end,stop))+(stop<c.text.length?'…':'');
    show(fields()[r.key]+' · '+esc(c.name),`<div class="paper original">${snippet}</div>
-   <div class="field"><small>${reason()[r.status]}</small><div class="diff ${r.key==='url'?'link':''}"><span>${esc(r.raw)}</span>${icon('arrow')}<span class="new">${esc(r.target)}</span></div></div>`,
+   <div class="field"><small>${reason()[r.status]}</small>${comparison(r)}</div>`,
    r.can?tr('采用定稿','Use brief'):tr('手动编辑','Edit draft'),()=>{if(r.can){close();apply([r])}else edit(false,r)},
    button('holdhere',tr('保留这一处','Keep this one'),'','outline'),false);
    modal.querySelector('[data-act="holdhere"]').onclick=()=>{

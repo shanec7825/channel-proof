@@ -39,6 +39,46 @@ check(P.actual('url','https://guest:pass@example.org/'),null);
 check(P.actual('date','2023-02-29'),null);
 check(P.actual('asset','v0.9'),'v0.9');
 check(P.actual('time','24:00'),null);
+// Context pairs use the same value for the event and a secondary purpose.
+const old='https://example.org/previous';
+const pairs=[
+ ['time','开映 18:45','入场 18:45'],
+ ['time','18:45 开始','18:45 签到'],
+ ['time','19:00 正片开始','19:00 停止检票'],
+ ['time','Start 6:00 PM','Doors open at 6:00 PM'],
+ ['time','Screening at 19:00','Registration closes at 19:00'],
+ ['time','19:10 Screen time','19:10 Check-in'],
+ ['date','放映日期为 5月20日','报名截止至 5月20日'],
+ ['date','5月20日 举行','5月20日 截止'],
+ ['date','Premiere on May 21','RSVP by May 21'],
+ ['date','Show date 2027-05-18','Refund deadline 2027-05-18'],
+ ['url','报名链接：'+old,'路线导航：'+old],
+ ['url','购票 → '+old,'场地地图 → '+old],
+ ['url','Tickets at '+old,'Directions at '+old],
+ ['url','Reserve seats: '+old,'Accessibility: '+old],
+ ['asset','海报版本 v2','播放器版本 v2'],
+ ['asset','Flyer v2','App version v2']
+];
+for(const [key,draft,exception] of pairs){
+ const f=s=>P.compare(s,{[key]:m[key]});
+ const a=f(draft),b=f(exception);
+ check([a.length,b.length],[1,1]);
+ check(a[0].raw,b[0].raw);
+ check([a[0].can,b[0].can],[true,false]);
+ check(edit(exception),exception);
+}
+check(matches('6 pm, 12 AM, 11:40 pm'),['18:00','00:00','23:40']);
+check(edit('Doors 6 pm'),'Doors 6 pm');
+check(edit('Start 6 pm'),'Start 7:30 PM');
+check(edit('19:00 UTC'),'19:00 UTC');
+check(edit('北京时间 19:00'),'北京时间 19:00');
+check(edit('19:00-0400'),'19:00-0400');
+check(edit('地图 https://example.org/路线'),'地图 https://example.org/路线');
+check(edit('指引见 https://example.org/guide请收藏'),'指引见 https://example.org/guide请收藏');
+check(edit('5月21日，18:45 入场。导航：https://example.org/a。海报_v2.png'),
+ '5月22日，18:45 入场。导航：https://example.org/a。海报_v3.png');
+check(edit('May 21. Doors at 6:30 PM. Map: https://example.org/a. Flyer v2.'),
+ 'May 22. Doors at 6:30 PM. Map: https://example.org/a. Flyer v3.');
 assert.throws(()=>P.change('old',changes('19:00')),/Stale/); n++;
 assert.throws(()=>P.change('19:00',[...changes('19:00'),...changes('19:00')]),/Stale/);n++;
 console.log(n+' rule checks passed.');
