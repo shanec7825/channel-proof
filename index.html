@@ -456,7 +456,7 @@ function render(){
  const title=tr('待核对 '+total+' 处',total+' to review');
  $('main').innerHTML=`<div class="titlebar"><div class="titletext">
  <div class="flex"><h1>${esc(state.title)}</h1>${state.example?'<span class="pill">'+tr('可编辑示例','Sample')+'</span>':''}</div>
- <div class="summary"><span>${tr('已核对','Reviewed')} <b>${passed} / ${reviews.length}</b> ${tr('个渠道','channels')}</span>
+ <div class="summary"><span>${tr('已核对','Reviewed')} <b>${passed} / ${reviews.length}</b> ${tr('个渠道',reviews.length===1?'channel':'channels')}</span>
  <span class="pill ${total?'alert':'success'}"><i class="labeldot"></i>${total?title:tr('已逐项处理','Review complete')}</span></div></div>
  <div class="flex actionbar">${button('undo',tr('撤销','Undo'),'undo','quiet',history.length?'':'disabled')}${button('export',tr('导出核对单','Export report'),'download','primary')}</div></div>
  <div class="board"><aside><section class="card">${poster()}<div class="pad">
@@ -484,7 +484,7 @@ function audit(todo,ready,kept,total) {
  let html=todo.length?`<div class="flex spread audithead"><b>${tr('本渠道 '+todo.length+' 处待核对',todo.length+' to review here')}</b>
  ${ready.length>1?button('batch',tr('预览修改 · '+ready.length,'Preview '+ready.length+' fixes'),'','outline small'):''}</div>`:
  `<div class="flex spread wrap"><div class="done">${icon('circle')}<div><h3>${tr('本渠道已核对','Channel reviewed')}</h3>
- <div class="lead">${kept.length?tr(kept.length+' 项按原稿保留',kept.length+' exceptions kept'):tr('已启用的字段与定稿一致。','Enabled fields match the brief.')}</div></div></div>
+ <div class="lead">${kept.length?tr(kept.length+' 项按原稿保留',kept.length===1?'1 exception kept':kept.length+' exceptions kept'):tr('已启用的字段与定稿一致。','Enabled fields match the brief.')}</div></div></div>
  ${total?button('next',tr('下一份待核对','Next draft'),'arrow','primary small'):button('export',tr('导出全部','Export all'),'download','outline small')}</div>`;
  html+=todo.map((r,i)=>`<div tabindex="-1" id="issue${i}" class="finding">
  <div class="fgrow"><div class="why"><strong>${labels()[r.key]}</strong><span>${reason()[r.status]}</span></div>
@@ -583,7 +583,7 @@ function exportDialog(){
  const tally=state.channels.reduce((t,c)=>t+review(c).todo.length,0);
  const summary=state.channels.map(c=>{const x=review(c);return `<div class="field flex spread"><span style="overflow-wrap:anywhere">${esc(c.name)}</span><span class="pill ${x.todo.length?'alert':'success'}">${tr('待核对 '+x.todo.length+' · 保留 '+x.kept.length,x.todo.length+' open · '+x.kept.length+' kept')}</span></div>`}).join('');
  show(tr('导出核对单','Export report'),`<p class="lead">${tr('纯文本文件含所有渠道的原稿、当前稿和未决项，请确认内容适合分享。','Text file includes originals, working copies and remaining items. Check before sharing.')}</p>
- ${summary}<p class="hint">${tally?tr('还剩 '+tally+' 处待核对，文件会保留这些标记。',tally+' items still open. These will be flagged.'):tr('已处理全部规则提示，发布前请通读全文。','All flags reviewed. Read everything before posting.')}</p>`,tr('下载 TXT','Download TXT'),download);
+ ${summary}<p class="hint">${tally?tr('还剩 '+tally+' 处待核对，文件会保留这些标记。',tally===1?'1 item still open. It will be flagged.':tally+' items still open. These will be flagged.'):tr('已处理全部规则提示，发布前请通读全文。','All flags reviewed. Read everything before posting.')}</p>`,tr('下载 TXT','Download TXT'),download);
 }
 function help(){
  show(tr('怎样核对一场活动','Check one event'),`<p><strong>${tr('1　确定唯一版本','1  Set one reference')}</strong></p><p class="lead">${tr('从示例试起，或点“新建核对”。填入已经确认的活动日期、时间、报名链接和素材版本。只填需要检查的项。','Try the sample or start a new check. Enter only the approved fields you want to check.')}</p>
